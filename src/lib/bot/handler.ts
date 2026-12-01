@@ -585,6 +585,37 @@ async function handleFreeText(
     return;
   }
 
+  if (session.awaiting === "note") {
+    const messageText = resolved.text.slice(0, 600);
+    const task = await currentTask(session);
+    await answerReminder(session.awaiting_reminder_id);
+    await addUpdate({
+      employeeId: employee.id,
+      sessionId: session.id,
+      taskId: task?.id ?? null,
+      type: "note",
+      message: messageText,
+      source: resolved.source,
+      reminderId: session.awaiting_reminder_id,
+    });
+    await updateSession(session.id, {
+      awaiting: null,
+      awaiting_reminder_id: null,
+      next_checkin_at: next.iso,
+    });
+    await reply(
+      deps,
+      chatId,
+      [
+        "✍️ <b>Update logged</b>",
+        `“${escapeHtml(messageText)}”`,
+        "",
+        `Next check-in at <b>${formatTime(next.iso)} IST</b>.`,
+      ].join("\n"),
+    );
+    return;
+  }
+
   // Default: a free-form reply is progress on the current task, and it also
   // answers the pending check-in.
   const reminderId =
@@ -654,6 +685,27 @@ export async function handleTelegramUpdate(
       case "/status":
         await handleStatus(employee, chatId, deps);
         return;
+      case "/update": {
+        const session = await getOpenSession(employee.id);
+        if (!session) {
+          await reply(
+            deps,
+            chatId,
+            "You are not checked in yet.\nSend /work to start today's attendance, then log updates.",
+          );
+          return;
+        }
+        await updateSession(session.id, {
+          awaiting: "note",
+          awaiting_reminder_id: null,
+        });
+        await reply(
+          deps,
+          chatId,
+          "✍️ <b>Add update</b>\nType your update (or send a voice note) and I will log it against today's work.",
+        );
+        return;
+      }
       default:
         await reply(deps, chatId, `Unknown command.\n\n${HELP_TEXT}`);
         return;
@@ -791,6 +843,20 @@ async function handleCallback(
         deps,
         chatId,
         "🛑 <b>Report a blocker</b>\nTell me what is blocking you. This is saved for your admin.",
+      );
+      return;
+    }
+    case "note": {
+      await updateSession(session.id, {
+        awaiting: "note",
+        awaiting_reminder_id: reminder.id,
+        next_checkin_at: next.iso,
+      });
+      await deps.tg.answerCallbackQuery(callback.id).catch(() => undefined);
+      await reply(
+        deps,
+        chatId,
+        "✍️ <b>Add update</b>\nType your update (or send a voice note) and I will log it against today's work.",
       );
       return;
     }

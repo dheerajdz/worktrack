@@ -191,10 +191,10 @@ async function main() {
   const firstTick = await tick();
   check("one check-in sent when due", firstTick.sent === 1, `sent=${firstTick.sent}`);
   const checkin = lastMessage();
-  check("check-in has four action buttons", checkin?.keyboard?.flat().length === 4);
-  check("keyboard offers continue, progress, switch and blocker", (() => {
+  check("check-in has five action buttons", checkin?.keyboard?.flat().length === 5);
+  check("keyboard offers continue, progress, switch, blocker and note", (() => {
     const data = checkin?.keyboard?.flat().map((button) => button.callback_data.split(":")[0]) ?? [];
-    return ["continue", "progress", "switch", "blocker"].every((action) => data.includes(action));
+    return ["continue", "progress", "switch", "blocker", "note"].every((action) => data.includes(action));
   })());
 
   const reminder = (await getOutstandingReminders(session!.id))[0];

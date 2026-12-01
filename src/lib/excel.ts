@@ -55,6 +55,7 @@ function updateLabel(update: WorkUpdate): string {
     continue: "Continue task",
     switch: "Task switch",
     blocker: "Blocker",
+    note: "Manual update",
     break: "Break",
     resume: "Resume",
     end: "Logout",

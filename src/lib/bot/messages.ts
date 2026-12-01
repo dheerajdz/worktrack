@@ -9,6 +9,7 @@ export const HELP_TEXT = [
   "/break — pause work and reminders",
   "/resume — end a break and continue",
   "/status — see your current progress",
+  "/update — log a work update manually, any time",
   "/end — finish the day and log out",
   "",
   "Every check-in asks what you are working on. You can reply with text or a voice note. Use the buttons on the check-in message to continue your task, report progress, switch tasks or report a blocker.",
@@ -57,7 +58,10 @@ export function buildCheckinPrompt(input: {
         { text: "📈 Report progress", callback_data: `progress:${input.reminderId}` },
         { text: "🔁 Switch task", callback_data: `switch:${input.reminderId}` },
       ],
-      [{ text: "🛑 Report blocker", callback_data: `blocker:${input.reminderId}` }],
+      [
+        { text: "🛑 Report blocker", callback_data: `blocker:${input.reminderId}` },
+        { text: "✍️ Add update", callback_data: `note:${input.reminderId}` },
+      ],
     ],
   };
 }

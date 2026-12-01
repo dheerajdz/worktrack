@@ -26,6 +26,7 @@ const TYPE_LABELS: Record<string, string> = {
   continue: "Continued previous task",
   switch: "Switched task",
   blocker: "Blocker reported",
+  note: "Manual update",
   break: "Break started",
   resume: "Resumed work",
   end: "Logged out",
@@ -38,6 +39,7 @@ const TYPE_TONE: Record<
 > = {
   missing: "danger",
   blocker: "warning",
+  note: "success",
   switch: "info",
   progress: "success",
   task_start: "brand",

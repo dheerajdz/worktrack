@@ -48,6 +48,7 @@ export type UpdateType =
   | "continue"
   | "switch"
   | "blocker"
+  | "note"
   | "break"
   | "resume"
   | "end"
@@ -110,4 +111,4 @@ export interface AppSettings {
 }
 
 /** What the bot is waiting for from a given employee. */
-export type AwaitingInput = "task_start" | "progress" | "switch" | "blocker" | null;
+export type AwaitingInput = "task_start" | "progress" | "switch" | "blocker" | "note" | null;
