@@ -64,14 +64,17 @@ function parseProgressValue(
   text: string,
   fallback: number | null,
 ): number | null {
+  // Explicit percentage anywhere: "75% done with API integration".
   const percentMatch = /(\d{1,3})\s*%/.exec(text);
   if (percentMatch) {
     const value = Number(percentMatch[1]);
     if (value >= 0 && value <= 100) return value;
   }
-  const leading = /^(\d{1,3})\b/.exec(text.trim());
-  if (leading) {
-    const value = Number(leading[1]);
+  // A bare number counts only when the message is nothing but the number —
+  // otherwise "3 bugs fixed" would silently set task progress to 3%.
+  const numberOnly = /^\s*(\d{1,3})\s*\.?\s*$/.exec(text);
+  if (numberOnly) {
+    const value = Number(numberOnly[1]);
     if (value >= 0 && value <= 100) return value;
   }
   return fallback;
