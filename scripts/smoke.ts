@@ -68,6 +68,14 @@ const tg: TelegramSender = {
   async downloadVoice() {
     return { data: Buffer.from("fake-ogg-audio"), mimeType: "audio/ogg" };
   },
+  async sendDocument(chatId, filename, _data, caption) {
+    messages.push({
+      chatId,
+      text: `📎 ${filename} — ${caption ?? ""}`,
+      keyboard: undefined,
+    });
+    return messages.length;
+  },
 };
 
 let clock = new Date("2026-11-30T03:40:00.000Z"); // 09:10 IST
@@ -239,6 +247,13 @@ async function main() {
   await sendText("75% done with API integration");
   const progressedTask = await getTask(task!.id);
   check("progress percentage parsed from text", progressedTask?.progress === 75, `progress=${progressedTask?.progress}`);
+
+  await sendText("/report");
+  check(
+    "bot DMs the employee their own daily Excel report",
+    (lastMessage()?.text ?? "").includes("worktrack-daily"),
+    lastMessage()?.text,
+  );
   updates = await getUpdatesForSession(session!.id);
   check("progress message stored verbatim without AI", updates.some((entry) =>
     entry.type === "progress" && entry.message === "75% done with API integration",

@@ -37,6 +37,7 @@ domain, a tunnel or an open port.
 | `/break`, `/resume` | Pause / resume, break time is subtracted from worked time |
 | `/end` | Close the day |
 | `/status` | Show the current session summary |
+| `/report` | Get your own Excel report in chat — today's by default, `/report month` for the monthly sheet |
 | `/help` | List commands |
 | plain text | Starts a task, or answers the pending question |
 

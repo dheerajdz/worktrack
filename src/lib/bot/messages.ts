@@ -9,6 +9,7 @@ export const HELP_TEXT = [
   "/break — pause work and reminders",
   "/resume — end a break and continue",
   "/status — see your current progress",
+  "/report — get today's Excel report in chat (/report month for monthly)",
   "/update — log a work update manually, any time",
   "/end — finish the day and log out",
   "",

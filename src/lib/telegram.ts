@@ -22,6 +22,12 @@ export interface TelegramSender {
   downloadVoice(
     fileId: string,
   ): Promise<{ data: Buffer; mimeType: string } | null>;
+  sendDocument(
+    chatId: string,
+    filename: string,
+    data: Buffer,
+    caption?: string,
+  ): Promise<number>;
 }
 
 export interface TelegramUser {
@@ -127,6 +133,28 @@ export function createTelegramClient(token: string) {
         message_id: messageId,
         reply_markup: { inline_keyboard: [] },
       }).catch(() => undefined);
+    },
+    async sendDocument(chatId, filename, data, caption) {
+      const form = new FormData();
+      form.append("chat_id", chatId);
+      if (caption) form.append("caption", caption);
+      form.append("document", new Blob([new Uint8Array(data)]), filename);
+      const response = await fetch(url("sendDocument"), {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(60_000),
+      });
+      const envelope = (await response
+        .json()
+        .catch(() => ({}))) as TelegramEnvelope<{ message_id: number }>;
+      if (!response.ok || !envelope.ok) {
+        throw new TelegramError(
+          envelope.description ||
+            `Telegram sendDocument failed (${response.status})`,
+          response.status,
+        );
+      }
+      return (envelope.result as { message_id: number }).message_id;
     },
     async downloadVoice(fileId) {
       const file = await call<{ file_path?: string }>("getFile", {

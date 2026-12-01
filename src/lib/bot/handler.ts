@@ -1,4 +1,6 @@
 import { processProgressUpdate, transcribeVoice } from "../ai";
+import { buildDailyWorkbook, buildMonthlyWorkbook } from "../excel";
+import { getDailyReport, getMonthlyReport } from "../reports";
 import {
   addUpdate,
   closeTask,
@@ -31,6 +33,7 @@ import {
   formatDuration,
   formatTime,
   minutesBetween,
+  monthKeyOf,
   workedMinutes,
 } from "../time";
 import type { Employee, UpdateSource, WorkSession, WorkTask } from "../types";
@@ -120,6 +123,44 @@ function displayName(from: {
 /* ------------------------------------------------------------------ */
 /* Commands                                                           */
 /* ------------------------------------------------------------------ */
+
+async function handleReport(
+  employee: Employee,
+  chatId: string,
+  deps: BotDeps,
+  arg?: string,
+): Promise<void> {
+  const monthly = arg === "month" || arg === "monthly";
+  const key = monthly ? monthKeyOf(clock(deps)) : dateKeyOf(clock(deps));
+  const filename = `worktrack-${monthly ? "monthly" : "daily"}-${key}.xlsx`;
+  const caption = monthly
+    ? `📊 Your monthly report — ${key}`
+    : `📊 Your daily report — ${key}`;
+  try {
+    let data: Buffer;
+    if (monthly) {
+      const report = await getMonthlyReport(key, clock(deps));
+      data = await buildMonthlyWorkbook({
+        ...report,
+        rows: report.rows.filter((row) => row.employee.id === employee.id),
+      });
+    } else {
+      const report = await getDailyReport(key, clock(deps));
+      data = await buildDailyWorkbook({
+        ...report,
+        rows: report.rows.filter((row) => row.employee.id === employee.id),
+      });
+    }
+    await deps.tg.sendDocument(chatId, filename, data, caption);
+  } catch (error) {
+    console.error("[bot] failed to send report:", error);
+    await reply(
+      deps,
+      chatId,
+      "⚠️ Could not build your report right now — please try again in a minute.",
+    );
+  }
+}
 
 async function handleWork(employee: Employee, chatId: string, deps: BotDeps) {
   const now = clock(deps);
@@ -687,6 +728,14 @@ export async function handleTelegramUpdate(
         return;
       case "/status":
         await handleStatus(employee, chatId, deps);
+        return;
+      case "/report":
+        await handleReport(
+          employee,
+          chatId,
+          deps,
+          text.split(/\s+/)[1]?.toLowerCase(),
+        );
         return;
       case "/update": {
         const session = await getOpenSession(employee.id);
