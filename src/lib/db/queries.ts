@@ -770,7 +770,7 @@ export async function getSentRemindersDueBefore(
     `SELECT r.*, s.status AS session_status
      FROM reminders r
      JOIN sessions s ON s.id = r.session_id
-     WHERE r.status = 'sent' AND r.due_at <= ? AND s.status = 'active'
+     WHERE r.status = 'sent' AND COALESCE(r.sent_at, r.due_at) <= ? AND s.status = 'active'
      ORDER BY r.due_at ASC`,
     [cutoffIso],
   );
