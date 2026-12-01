@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AutoSubmitForm } from "@/components/auto-submit-form";
 import { Card, EmptyState, PageHeader, StatCard } from "@/components/ui";
 import { getDailyReport, getMonthlyReport } from "@/lib/reports";
 import {
@@ -85,7 +86,7 @@ export default async function ReportsPage({
             </a>
           }
         >
-          <form method="get" className="mb-4 flex flex-wrap items-end gap-2">
+          <AutoSubmitForm className="mb-4 flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               Date
               <input
@@ -105,7 +106,7 @@ export default async function ReportsPage({
             <span className="pb-2 text-xs text-slate-400">
               {daily.updates.length} updates · {daily.sessions.length} sessions
             </span>
-          </form>
+          </AutoSubmitForm>
 
           <div className="overflow-x-auto panel-scroll">
             <table className="w-full min-w-[520px] text-left text-sm">
@@ -158,7 +159,7 @@ export default async function ReportsPage({
             </a>
           }
         >
-          <form method="get" className="mb-4 flex flex-wrap items-end gap-2">
+          <AutoSubmitForm className="mb-4 flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               Month
               <input
@@ -178,7 +179,7 @@ export default async function ReportsPage({
             <span className="pb-2 text-xs text-slate-400">
               {monthly.days.length} employee-days
             </span>
-          </form>
+          </AutoSubmitForm>
 
           <div className="overflow-x-auto panel-scroll">
             <table className="w-full min-w-[520px] text-left text-sm">
