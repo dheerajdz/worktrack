@@ -1,6 +1,7 @@
 import {
   addUpdate,
   createReminderIfAbsent,
+  deleteReminder,
   getEmployee,
   getOpenSessions,
   getSentRemindersDueBefore,
@@ -9,7 +10,7 @@ import {
   updateSession,
 } from "../db/queries";
 import { getSettings } from "../settings";
-import type { TelegramSender } from "../telegram";
+import { TelegramError, type TelegramSender } from "../telegram";
 import {
   addMinutes,
   formatTime,
@@ -168,12 +169,29 @@ export async function runSchedulerTick(deps: TickDeps): Promise<TickResult> {
         await advance();
         result.sent += 1;
       } catch (error) {
-        console.error(
-          `[scheduler] failed to send check-in to ${employee.name}:`,
-          error,
-        );
-        await setReminderStatus(reminder.id, "failed");
-        await advance();
+        // 4xx from Telegram (chat not found, bot blocked, …) means the
+        // send can never succeed — mark failed and move on. Anything
+        // else is a transient network failure: drop the reminder slot
+        // and leave next_checkin_at in the past, so the next minute's
+        // tick recreates the reminder and retries the send.
+        const status =
+          error instanceof TelegramError ? error.status : undefined;
+        const permanent =
+          status !== undefined && status >= 400 && status < 500;
+        if (permanent) {
+          console.error(
+            `[scheduler] giving up on check-in to ${employee.name} (HTTP ${status}):`,
+            error,
+          );
+          await setReminderStatus(reminder.id, "failed");
+          await advance();
+        } else {
+          console.error(
+            `[scheduler] check-in to ${employee.name} failed transiently, retrying next tick:`,
+            error instanceof Error ? error.message : error,
+          );
+          await deleteReminder(reminder.id);
+        }
         result.failed += 1;
       }
     }

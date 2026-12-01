@@ -727,6 +727,16 @@ export async function setReminderStatus(
   await store.run("UPDATE reminders SET status = ? WHERE id = ?", [status, id]);
 }
 
+/**
+ * Remove a reminder row entirely. Used when a check-in send fails
+ * transiently: deleting the slot lets the next scheduler tick recreate
+ * and resend it, instead of the dedupe check treating the slot as done.
+ */
+export async function deleteReminder(id: string): Promise<void> {
+  const store = await db();
+  await store.run("DELETE FROM reminders WHERE id = ?", [id]);
+}
+
 /** Reminders that were delivered and are still waiting for an answer. */
 export async function getOutstandingReminders(
   sessionId: string,
