@@ -75,10 +75,20 @@ export const SCHEMA_STATEMENTS: string[] = [
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS notes (
+    id TEXT PRIMARY KEY,
+    employee_id TEXT REFERENCES employees(id),
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'dashboard',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_reminders_slot ON reminders (session_id, due_at)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_employee ON sessions (employee_id, work_date)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions (status)`,
   `CREATE INDEX IF NOT EXISTS idx_updates_session ON updates (session_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_updates_employee ON updates (employee_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_breaks_session ON breaks (session_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_notes_employee ON notes (employee_id, created_at)`,
 ];

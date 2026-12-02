@@ -112,3 +112,20 @@ export interface AppSettings {
 
 /** What the bot is waiting for from a given employee. */
 export type AwaitingInput = "task_start" | "progress" | "switch" | "blocker" | "note" | null;
+
+export type NoteSource = "dashboard" | "bot";
+
+export interface WorkNote {
+  id: string;
+  employee_id: string | null;
+  title: string;
+  content: string;
+  source: NoteSource;
+  created_at: string;
+  updated_at: string;
+}
+
+/** A note joined with its author's display name (null for admin notes). */
+export interface NoteWithAuthor extends WorkNote {
+  employee_name: string | null;
+}

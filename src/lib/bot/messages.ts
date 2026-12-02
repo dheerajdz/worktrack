@@ -11,6 +11,7 @@ export const HELP_TEXT = [
   "/status — see your current progress",
   "/report — get today's Excel report in chat (/report month for monthly)",
   "/update — log a work update manually, any time",
+  "/note <text> — save a note to the dashboard",
   "/end — finish the day and log out",
   "",
   "Every check-in asks what you are working on. You can reply with text or a voice note. Use the buttons on the check-in message to continue your task, report progress, switch tasks or report a blocker.",

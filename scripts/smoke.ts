@@ -27,8 +27,11 @@ import { buildDailyWorkbook, buildMonthlyWorkbook } from "../src/lib/excel";
 import { getDailyReport, getMonthlyReport } from "../src/lib/reports";
 import { db } from "../src/lib/db/executor";
 import {
+  createNote,
   createReminderIfAbsent,
+  deleteNote,
   getEmployeeByTelegramId,
+  getNote,
   getOpenSession,
   getOutstandingReminders,
   getReminder,
@@ -36,6 +39,8 @@ import {
   getTask,
   getTasksForSession,
   getUpdatesForSession,
+  listNotes,
+  updateNote,
   updateSession,
 } from "../src/lib/db/queries";
 import { getSettings, saveSettings } from "../src/lib/settings";
@@ -362,6 +367,43 @@ async function main() {
     isWithinWorkingHours("2026-11-30T03:40:00.000Z", "09:00", "18:00") &&
       !isWithinWorkingHours("2026-11-30T13:00:00.000Z", "09:00", "18:00"),
   );
+
+  section("Notes");
+  await sendText("/note Follow up with the manager about the GCX demo");
+  const botNote = (await listNotes()).find((note) => note.source === "bot");
+  check(
+    "bot /note saves a note",
+    botNote?.content === "Follow up with the manager about the GCX demo",
+  );
+  check("bot note linked to employee", botNote?.employee_id === employee?.id);
+  check(
+    "bot confirms note saved",
+    (lastMessage()?.text ?? "").includes("Note saved"),
+  );
+
+  await sendText("/note");
+  check(
+    "bare /note shows usage",
+    (lastMessage()?.text ?? "").includes("/note your note text"),
+  );
+
+  const dashNote = await createNote({
+    title: "Dashboard note",
+    content: "Written from the admin dashboard",
+    source: "dashboard",
+  });
+  check(
+    "dashboard note created without employee",
+    (await getNote(dashNote.id))?.employee_name === null,
+  );
+  await updateNote(dashNote.id, { title: "Dashboard note v2", content: "Edited" });
+  const edited = await getNote(dashNote.id);
+  check(
+    "note edit applies",
+    edited?.title === "Dashboard note v2" && edited?.content === "Edited",
+  );
+  await deleteNote(dashNote.id);
+  check("note deleted", (await getNote(dashNote.id)) === null);
 
   section("Admin session security");
   process.env.ADMIN_EMAIL = "admin@example.com";

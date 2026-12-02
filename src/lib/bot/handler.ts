@@ -4,6 +4,7 @@ import { getDailyReport, getMonthlyReport } from "../reports";
 import {
   addUpdate,
   closeTask,
+  createNote,
   createSession,
   createTask,
   endBreak,
@@ -756,6 +757,27 @@ export async function handleTelegramUpdate(
           chatId,
           "✍️ <b>Add update</b>\nType your update (or send a voice note) and I will log it against today's work.",
         );
+        return;
+      }
+      case "/note": {
+        const noteText = text.split(/\s+/).slice(1).join(" ").trim();
+        if (!noteText) {
+          await reply(
+            deps,
+            chatId,
+            "📝 <b>Save a note</b>\nSend it like this:\n<code>/note your note text here</code>\n\nIt lands in the dashboard under Notes.",
+          );
+          return;
+        }
+        const title =
+          noteText.length > 60 ? `${noteText.slice(0, 57)}…` : noteText;
+        await createNote({
+          employeeId: employee.id,
+          title,
+          content: noteText,
+          source: "bot",
+        });
+        await reply(deps, chatId, "📝 Note saved — see the dashboard → Notes.");
         return;
       }
       default:

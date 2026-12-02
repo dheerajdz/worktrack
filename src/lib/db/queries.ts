@@ -5,6 +5,8 @@ import type {
   AwaitingInput,
   Employee,
   EmployeeRole,
+  NoteSource,
+  NoteWithAuthor,
   Reminder,
   ReminderStatus,
   SessionStatus,
@@ -13,6 +15,7 @@ import type {
   UpdateStatus,
   UpdateType,
   WorkBreak,
+  WorkNote,
   WorkSession,
   WorkTask,
   WorkUpdate,
@@ -789,4 +792,80 @@ export async function getRemindersForSession(
     [sessionId],
   );
   return rows.map(mapReminder);
+}
+
+// ---------------------------------------------------------------------------
+// Notes
+// ---------------------------------------------------------------------------
+
+function mapNote(row: Row): NoteWithAuthor {
+  return {
+    id: text(row.id),
+    employee_id: nullableText(row.employee_id),
+    title: text(row.title),
+    content: text(row.content),
+    source: (text(row.source) as NoteSource) || "dashboard",
+    created_at: toIso(row.created_at) ?? text(row.created_at),
+    updated_at: toIso(row.updated_at) ?? text(row.updated_at),
+    employee_name: nullableText(row.employee_name),
+  };
+}
+
+const NOTE_SELECT = `SELECT notes.*, employees.name AS employee_name
+  FROM notes LEFT JOIN employees ON employees.id = notes.employee_id`;
+
+export async function createNote(input: {
+  employeeId?: string | null;
+  title: string;
+  content: string;
+  source: NoteSource;
+}): Promise<WorkNote> {
+  const store = await db();
+  const at = new Date().toISOString();
+  const id = newId();
+  await store.run(
+    `INSERT INTO notes (id, employee_id, title, content, source, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [id, input.employeeId ?? null, input.title, input.content, input.source, at, at],
+  );
+  return {
+    id,
+    employee_id: input.employeeId ?? null,
+    title: input.title,
+    content: input.content,
+    source: input.source,
+    created_at: at,
+    updated_at: at,
+  };
+}
+
+export async function listNotes(limit = 200): Promise<NoteWithAuthor[]> {
+  const store = await db();
+  const rows = await store.all(
+    `${NOTE_SELECT} ORDER BY notes.updated_at DESC LIMIT ?`,
+    [limit],
+  );
+  return rows.map(mapNote);
+}
+
+export async function getNote(id: string): Promise<NoteWithAuthor | null> {
+  const store = await db();
+  const row = await store.get(`${NOTE_SELECT} WHERE notes.id = ?`, [id]);
+  return row ? mapNote(row) : null;
+}
+
+export async function updateNote(
+  id: string,
+  input: { title: string; content: string },
+): Promise<void> {
+  const store = await db();
+  await store.run(
+    "UPDATE notes SET title = ?, content = ?, updated_at = ? WHERE id = ?",
+    [input.title, input.content, new Date().toISOString(), id],
+  );
+}
+
+export async function deleteNote(id: string): Promise<void> {
+  const store = await db();
+  await store.run("DELETE FROM notes WHERE id = ?", [id]);
 }
