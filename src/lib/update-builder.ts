@@ -1,5 +1,5 @@
 import type { DailyReport } from "./reports";
-import type { NoteWithAuthor, WorkTask, WorkUpdate } from "./types";
+import type { NoteWithAuthor, Project, WorkTask, WorkUpdate } from "./types";
 import { dateKeyOf, formatDateLabel, formatDuration, formatTime } from "./time";
 
 /**
@@ -8,10 +8,50 @@ import { dateKeyOf, formatDateLabel, formatDuration, formatTime } from "./time";
  * are skipped entirely, and nothing is ever invented.
  */
 
+function isDone(task: WorkTask): boolean {
+  return (
+    task.status === "closed" || task.status === "completed" || task.progress === 100
+  );
+}
+
 function taskLine(task: WorkTask): string {
-  const progress =
-    task.progress !== null ? ` — ${task.progress}%` : "";
-  return `- ${task.title}${progress}`;
+  const parts = [`- ${task.title}`];
+  if (!isDone(task) && task.progress !== null) parts.push(`— ${task.progress}%`);
+  if (task.pr_url) parts.push(`— PR: ${task.pr_url}`);
+  return parts.join(" ");
+}
+
+/** Renders Done / In progress grouped under project headings. */
+function pushTaskSections(
+  lines: string[],
+  tasks: WorkTask[],
+  projectName: (id: string | null) => string,
+): void {
+  const byProject = new Map<string, WorkTask[]>();
+  for (const task of tasks) {
+    const key = projectName(task.project_id);
+    const bucket = byProject.get(key) ?? [];
+    bucket.push(task);
+    byProject.set(key, bucket);
+  }
+  // Named projects first (alphabetical), "No project" last.
+  const keys = [...byProject.keys()].sort((a, b) =>
+    a === "No project" ? 1 : b === "No project" ? -1 : a.localeCompare(b),
+  );
+  for (const key of keys) {
+    const bucket = byProject.get(key)!;
+    lines.push(`[${key}]`);
+    const done = bucket.filter(isDone);
+    const inProgress = bucket.filter((task) => !isDone(task));
+    if (done.length > 0) {
+      lines.push("Done");
+      for (const task of done) lines.push(taskLine(task));
+    }
+    if (inProgress.length > 0) {
+      lines.push("In progress");
+      for (const task of inProgress) lines.push(taskLine(task));
+    }
+  }
 }
 
 function updateLine(update: WorkUpdate): string {
@@ -22,8 +62,13 @@ function updateLine(update: WorkUpdate): string {
 export function buildDailyUpdate(
   report: DailyReport,
   notes: NoteWithAuthor[],
+  projects: Project[],
   dateKey: string,
 ): string {
+  const projectNames = new Map(projects.map((project) => [project.id, project.name]));
+  const projectName = (id: string | null): string =>
+    (id && projectNames.get(id)) || "No project";
+
   const lines: string[] = [];
   lines.push(`Daily Update — ${formatDateLabel(dateKey)}`);
   lines.push("");
@@ -57,12 +102,6 @@ export function buildDailyUpdate(
       (note) => note.employee_id === row.employee.id,
     );
 
-    const done = tasks.filter(
-      (task) => task.status === "closed" || task.progress === 100,
-    );
-    const inProgress = tasks.filter(
-      (task) => task.status !== "closed" && task.progress !== 100,
-    );
     const blockers = updates.filter((update) => update.type === "blocker");
     const plainUpdates = updates.filter(
       (update) =>
@@ -70,13 +109,8 @@ export function buildDailyUpdate(
         (update.message ?? "").trim().length > 0,
     );
 
-    if (done.length > 0) {
-      lines.push("Done");
-      for (const task of done) lines.push(taskLine(task));
-    }
-    if (inProgress.length > 0) {
-      lines.push("In progress");
-      for (const task of inProgress) lines.push(taskLine(task));
+    if (tasks.length > 0) {
+      pushTaskSections(lines, tasks, projectName);
     }
     if (blockers.length > 0) {
       lines.push("Blockers");

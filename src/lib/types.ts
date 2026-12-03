@@ -1,11 +1,22 @@
 export type EmployeeRole = "employee" | "admin";
 
+/** How often the bot asks this employee for check-ins. */
+export type CheckinMode = "interval" | "halves";
+
 export interface Employee {
   id: string;
   telegram_id: string;
   name: string;
   username: string | null;
   role: EmployeeRole;
+  active: boolean;
+  checkin_mode: CheckinMode;
+  created_at: string;
+}
+
+export interface Project {
+  id: string;
+  name: string;
   active: boolean;
   created_at: string;
 }
@@ -24,6 +35,7 @@ export interface WorkSession {
   awaiting: string | null;
   awaiting_reminder_id: string | null;
   next_checkin_at: string | null;
+  current_project_id: string | null;
   created_at: string;
 }
 
@@ -36,6 +48,8 @@ export interface WorkTask {
   title: string;
   status: TaskStatus;
   progress: number | null;
+  project_id: string | null;
+  pr_url: string | null;
   created_at: string;
   updated_at: string;
   closed_at: string | null;

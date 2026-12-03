@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { SCHEMA_STATEMENTS } from "./schema";
+import { SCHEMA_MIGRATIONS, SCHEMA_STATEMENTS } from "./schema";
 
 export type Row = Record<string, unknown>;
 export type SqlDialect = "sqlite" | "postgres";
@@ -33,6 +33,14 @@ async function createSqliteExecutor(file: string): Promise<SqlExecutor> {
   database.exec("PRAGMA busy_timeout = 5000");
   for (const statement of SCHEMA_STATEMENTS) {
     database.exec(statement);
+  }
+  for (const statement of SCHEMA_MIGRATIONS) {
+    try {
+      database.exec(statement);
+    } catch (error) {
+      // Idempotent column adds: older databases already have the column.
+      if (!/duplicate column/i.test(String(error))) throw error;
+    }
   }
 
   return {
@@ -116,6 +124,14 @@ async function createPostgresExecutor(
 
   for (const statement of SCHEMA_STATEMENTS) {
     await run(statement);
+  }
+  for (const statement of SCHEMA_MIGRATIONS) {
+    try {
+      await run(statement);
+    } catch (error) {
+      // Idempotent column adds: older databases already have the column.
+      if (!/already exists|duplicate column/i.test(String(error))) throw error;
+    }
   }
 
   return {

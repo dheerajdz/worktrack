@@ -3,10 +3,12 @@ import { db, type Row } from "./executor";
 import { toIso } from "../time";
 import type {
   AwaitingInput,
+  CheckinMode,
   Employee,
   EmployeeRole,
   NoteSource,
   NoteWithAuthor,
+  Project,
   Reminder,
   ReminderStatus,
   SessionStatus,
@@ -53,6 +55,7 @@ function mapEmployee(row: Row): Employee {
     username: nullableText(row.username),
     role: (text(row.role) as EmployeeRole) || "employee",
     active: numberValue(row.active, 1) === 1,
+    checkin_mode: (text(row.checkin_mode) as CheckinMode) || "interval",
     created_at: toIso(row.created_at) ?? text(row.created_at),
   };
 }
@@ -70,6 +73,7 @@ function mapSession(row: Row): WorkSession {
     awaiting: nullableText(row.awaiting),
     awaiting_reminder_id: nullableText(row.awaiting_reminder_id),
     next_checkin_at: toIso(row.next_checkin_at),
+    current_project_id: nullableText(row.current_project_id),
     created_at: toIso(row.created_at) ?? text(row.created_at),
   };
 }
@@ -82,6 +86,8 @@ function mapTask(row: Row): WorkTask {
     title: text(row.title),
     status: text(row.status) as TaskStatus,
     progress: nullableNumber(row.progress),
+    project_id: nullableText(row.project_id),
+    pr_url: nullableText(row.pr_url),
     created_at: toIso(row.created_at) ?? text(row.created_at),
     updated_at: toIso(row.updated_at) ?? text(row.updated_at),
     closed_at: toIso(row.closed_at),
@@ -163,6 +169,7 @@ export async function upsertTelegramEmployee(input: {
     username: input.username ?? null,
     role: "employee",
     active: true,
+    checkin_mode: "interval",
     created_at: new Date().toISOString(),
   };
   await store.run(
@@ -266,6 +273,7 @@ export async function createSession(input: {
     awaiting: input.awaiting ?? null,
     awaiting_reminder_id: null,
     next_checkin_at: input.nextCheckinAt,
+    current_project_id: null,
     created_at: input.loginAt,
   };
   await store.run(
@@ -350,6 +358,7 @@ export async function createTask(input: {
   employeeId: string;
   sessionId: string;
   title: string;
+  projectId?: string | null;
 }): Promise<WorkTask> {
   const store = await db();
   const at = new Date().toISOString();
@@ -360,13 +369,15 @@ export async function createTask(input: {
     title: input.title,
     status: "active",
     progress: 0,
+    project_id: input.projectId ?? null,
+    pr_url: null,
     created_at: at,
     updated_at: at,
     closed_at: null,
   };
   await store.run(
-    `INSERT INTO tasks (id, employee_id, session_id, title, status, progress, created_at, updated_at, closed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO tasks (id, employee_id, session_id, title, status, progress, project_id, pr_url, created_at, updated_at, closed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       task.id,
       task.employee_id,
@@ -374,6 +385,8 @@ export async function createTask(input: {
       task.title,
       task.status,
       0,
+      task.project_id,
+      null,
       at,
       at,
       null,
@@ -868,4 +881,86 @@ export async function updateNote(
 export async function deleteNote(id: string): Promise<void> {
   const store = await db();
   await store.run("DELETE FROM notes WHERE id = ?", [id]);
+}
+
+// ---------------------------------------------------------------------------
+// Projects
+// ---------------------------------------------------------------------------
+
+function mapProject(row: Row): Project {
+  return {
+    id: text(row.id),
+    name: text(row.name),
+    active: numberValue(row.active, 1) === 1,
+    created_at: toIso(row.created_at) ?? text(row.created_at),
+  };
+}
+
+export async function listProjects(activeOnly = false): Promise<Project[]> {
+  const store = await db();
+  const rows = await store.all(
+    activeOnly
+      ? "SELECT * FROM projects WHERE active = 1 ORDER BY name ASC"
+      : "SELECT * FROM projects ORDER BY active DESC, name ASC",
+  );
+  return rows.map(mapProject);
+}
+
+export async function getProject(id: string): Promise<Project | null> {
+  const store = await db();
+  const row = await store.get("SELECT * FROM projects WHERE id = ?", [id]);
+  return row ? mapProject(row) : null;
+}
+
+export async function createProject(name: string): Promise<Project> {
+  const store = await db();
+  const at = new Date().toISOString();
+  const project: Project = { id: newId(), name, active: true, created_at: at };
+  await store.run(
+    "INSERT INTO projects (id, name, active, created_at) VALUES (?, ?, 1, ?)",
+    [project.id, project.name, at],
+  );
+  return project;
+}
+
+export async function setProjectActive(
+  id: string,
+  active: boolean,
+): Promise<void> {
+  const store = await db();
+  await store.run("UPDATE projects SET active = ? WHERE id = ?", [
+    active ? 1 : 0,
+    id,
+  ]);
+}
+
+export async function setSessionProject(
+  sessionId: string,
+  projectId: string | null,
+): Promise<void> {
+  const store = await db();
+  await store.run("UPDATE sessions SET current_project_id = ? WHERE id = ?", [
+    projectId,
+    sessionId,
+  ]);
+}
+
+export async function setTaskPr(id: string, prUrl: string): Promise<void> {
+  const store = await db();
+  await store.run("UPDATE tasks SET pr_url = ?, updated_at = ? WHERE id = ?", [
+    prUrl,
+    new Date().toISOString(),
+    id,
+  ]);
+}
+
+export async function setEmployeeCheckinMode(
+  id: string,
+  mode: CheckinMode,
+): Promise<void> {
+  const store = await db();
+  await store.run("UPDATE employees SET checkin_mode = ? WHERE id = ?", [
+    mode,
+    id,
+  ]);
 }

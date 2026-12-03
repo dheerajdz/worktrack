@@ -11,10 +11,14 @@ import {
   getOpenBreak,
   getOpenSession,
   getOutstandingReminders,
+  getProject,
   getReminder,
   getTask,
   getTasksForSession,
+  listProjects,
   setReminderStatus,
+  setSessionProject,
+  setTaskPr,
   setTaskProgress,
   skipOutstandingReminders,
   startBreak,
@@ -35,6 +39,7 @@ import {
   formatTime,
   minutesBetween,
   monthKeyOf,
+  nextHalfCheckin,
   workedMinutes,
 } from "../time";
 import type { Employee, UpdateSource, WorkSession, WorkTask } from "../types";
@@ -86,9 +91,14 @@ function parseProgressValue(
 
 async function nextCheckinFor(
   deps: BotDeps,
+  employee?: Employee | null,
 ): Promise<{ iso: string; label: string }> {
   const settings = await getSettings();
-  const next = addMinutes(clock(deps), settings.reminderIntervalMinutes);
+  const now = clock(deps);
+  const next =
+    employee?.checkin_mode === "halves"
+      ? nextHalfCheckin(now, settings.workStart, settings.workEnd)
+      : addMinutes(now, settings.reminderIntervalMinutes);
   return { iso: next.toISOString(), label: formatTime(next) };
 }
 
@@ -278,7 +288,7 @@ async function handleResume(employee: Employee, chatId: string, deps: BotDeps) {
     const closed = await endBreak(openBreak.id, now.toISOString());
     breakSeconds = closed?.seconds ?? 0;
   }
-  const next = await nextCheckinFor(deps);
+  const next = await nextCheckinFor(deps, employee);
   await updateSession(session.id, {
     status: "active",
     break_seconds: session.break_seconds + breakSeconds,
@@ -475,7 +485,7 @@ async function recordProgress(input: {
     await setTaskProgress(task.id, progress);
   }
 
-  const next = await nextCheckinFor(deps);
+  const next = await nextCheckinFor(deps, employee);
   await updateSession(session.id, {
     awaiting: null,
     awaiting_reminder_id: null,
@@ -516,7 +526,7 @@ async function handleFreeText(
   if (!resolved) return;
 
   const now = clock(deps);
-  const next = await nextCheckinFor(deps);
+  const next = await nextCheckinFor(deps, employee);
 
   if (session.awaiting === "task_start") {
     const title = resolved.text.slice(0, 240);
@@ -524,6 +534,7 @@ async function handleFreeText(
       employeeId: employee.id,
       sessionId: session.id,
       title,
+      projectId: session.current_project_id,
     });
     const reminderId = await closeOutstanding(session);
     await updateSession(session.id, {
@@ -566,6 +577,7 @@ async function handleFreeText(
       employeeId: employee.id,
       sessionId: session.id,
       title,
+      projectId: session.current_project_id,
     });
     await answerReminder(session.awaiting_reminder_id);
     await addUpdate({
@@ -780,6 +792,74 @@ export async function handleTelegramUpdate(
         await reply(deps, chatId, "📝 Note saved — see the dashboard → Notes.");
         return;
       }
+      case "/project": {
+        const session = await getOpenSession(employee.id);
+        if (!session) {
+          await reply(
+            deps,
+            chatId,
+            "You are not checked in yet.\nSend /work to start today's attendance, then pick a project.",
+          );
+          return;
+        }
+        const projects = await listProjects(true);
+        if (projects.length === 0) {
+          await reply(
+            deps,
+            chatId,
+            "No projects configured yet — ask your admin to add them on the dashboard → Projects.",
+          );
+          return;
+        }
+        const current = session.current_project_id
+          ? await getProject(session.current_project_id)
+          : null;
+        const keyboard = projects.map((project) => [
+          {
+            text: `${project.id === session.current_project_id ? "✅ " : ""}${project.name}`,
+            callback_data: `proj:${project.id}`,
+          },
+        ]);
+        keyboard.push([{ text: "🚫 No project", callback_data: "proj:none" }]);
+        await deps.tg.sendMessage(
+          chatId,
+          [
+            "📁 <b>Pick your project</b>",
+            current ? `Current: <b>${escapeHtml(current.name)}</b>` : "No project selected.",
+            "New tasks will be tagged with it.",
+          ].join("\n"),
+          { keyboard },
+        );
+        return;
+      }
+      case "/pr": {
+        const url = text.split(/\s+/)[1]?.trim() ?? "";
+        if (!/^https?:\/\/\S+/.test(url)) {
+          await reply(
+            deps,
+            chatId,
+            "🔗 <b>Attach a PR link</b>\nSend it like this:\n<code>/pr https://github.com/org/repo/pull/123</code>\n\nIt attaches to your current task.",
+          );
+          return;
+        }
+        const session = await getOpenSession(employee.id);
+        const task = session ? await currentTask(session) : null;
+        if (!task) {
+          await reply(
+            deps,
+            chatId,
+            "No active task to attach the PR to.\nStart a task first (answer a check-in), then send /pr again.",
+          );
+          return;
+        }
+        await setTaskPr(task.id, url);
+        await reply(
+          deps,
+          chatId,
+          `🔗 PR linked to <b>${escapeHtml(task.title)}</b>\n${escapeHtml(url)}`,
+        );
+        return;
+      }
       default:
         await reply(deps, chatId, `Unknown command.\n\n${HELP_TEXT}`);
         return;
@@ -806,6 +886,40 @@ async function handleCallback(
 
   const session = await getOpenSession(employee.id);
   const [action, reminderId] = (callback.data ?? "").split(":");
+
+  // Project picker callbacks carry a project id, not a reminder.
+  if (action === "proj") {
+    if (!session) {
+      await deps.tg
+        .answerCallbackQuery(callback.id, "Check in with /work first.")
+        .catch(() => undefined);
+      return;
+    }
+    const projectId = reminderId === "none" ? null : reminderId;
+    const project = projectId ? await getProject(projectId) : null;
+    if (projectId && !project) {
+      await deps.tg
+        .answerCallbackQuery(callback.id, "That project no longer exists.")
+        .catch(() => undefined);
+      return;
+    }
+    await setSessionProject(session.id, project?.id ?? null);
+    await deps.tg
+      .answerCallbackQuery(
+        callback.id,
+        project ? `Project set: ${project.name}` : "Project cleared",
+      )
+      .catch(() => undefined);
+    await reply(
+      deps,
+      chatId,
+      project
+        ? `📁 Project set to <b>${escapeHtml(project.name)}</b> — new tasks will be tagged with it.`
+        : "📁 Project cleared — new tasks will have no project.",
+    );
+    return;
+  }
+
   const reminder = reminderId ? await getReminder(reminderId) : null;
 
   if (!session || !reminder || reminder.employee_id !== employee.id) {
@@ -835,7 +949,7 @@ async function handleCallback(
 
   const task = await currentTask(session);
   const now = clock(deps);
-  const next = await nextCheckinFor(deps);
+  const next = await nextCheckinFor(deps, employee);
 
   switch (action) {
     case "continue": {

@@ -84,6 +84,12 @@ export const SCHEMA_STATEMENTS: string[] = [
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+  )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_reminders_slot ON reminders (session_id, due_at)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_employee ON sessions (employee_id, work_date)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions (status)`,
@@ -91,4 +97,16 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_updates_employee ON updates (employee_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_breaks_session ON breaks (session_id)`,
   `CREATE INDEX IF NOT EXISTS idx_notes_employee ON notes (employee_id, created_at)`,
+];
+
+/**
+ * Column additions for databases created before the column existed.
+ * Each statement runs in a try/catch that ignores "duplicate column"
+ * errors, so it is idempotent on every boot.
+ */
+export const SCHEMA_MIGRATIONS: string[] = [
+  `ALTER TABLE tasks ADD COLUMN project_id TEXT REFERENCES projects(id)`,
+  `ALTER TABLE tasks ADD COLUMN pr_url TEXT`,
+  `ALTER TABLE employees ADD COLUMN checkin_mode TEXT NOT NULL DEFAULT 'interval'`,
+  `ALTER TABLE sessions ADD COLUMN current_project_id TEXT REFERENCES projects(id)`,
 ];

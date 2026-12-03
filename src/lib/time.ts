@@ -213,6 +213,29 @@ export function nextWorkingStart(
     : new Date(todaysStart.getTime() + 24 * 60 * 60_000);
 }
 
+/**
+ * "Halves" check-in mode: two check-ins per working day — one in the first
+ * half (25% into working hours) and one in the second half (75% in).
+ * Returns the next such moment strictly after `value`.
+ */
+export function nextHalfCheckin(value: Date, start: string, end: string): Date {
+  const startMinutes = parseClock(start) ?? 9 * 60;
+  const endMinutes = parseClock(end) ?? 18 * 60;
+  const span = Math.max(endMinutes - startMinutes, 60);
+  const halves = [
+    startMinutes + Math.round(span / 4),
+    startMinutes + Math.round((span * 3) / 4),
+  ];
+  const today = istStartOfDay(dateKeyOf(value)) ?? value;
+  for (const minutes of halves) {
+    const candidate = new Date(today.getTime() + minutes * 60_000);
+    if (candidate.getTime() > value.getTime()) return candidate;
+  }
+  return new Date(
+    today.getTime() + 24 * 60 * 60_000 + halves[0] * 60_000,
+  );
+}
+
 export function minutesBetween(
   start: Date | string | null | undefined,
   end: Date | string | null | undefined,

@@ -3,7 +3,7 @@ import { AutoSubmitForm } from "@/components/auto-submit-form";
 import { CopyButton } from "@/components/copy-button";
 import { Card, PageHeader } from "@/components/ui";
 import { getAdminSession } from "@/lib/auth";
-import { listNotes } from "@/lib/db/queries";
+import { listNotes, listProjects } from "@/lib/db/queries";
 import { getDailyReport } from "@/lib/reports";
 import { buildDailyUpdate } from "@/lib/update-builder";
 import { formatDateLabel, todayKey } from "@/lib/time";
@@ -24,11 +24,12 @@ export default async function UpdatePage({
   const date =
     params.date && DATE_RE.test(params.date) ? params.date : todayKey();
 
-  const [report, notes] = await Promise.all([
+  const [report, notes, projects] = await Promise.all([
     getDailyReport(date),
     listNotes(500),
+    listProjects(),
   ]);
-  const text = buildDailyUpdate(report, notes, date);
+  const text = buildDailyUpdate(report, notes, projects, date);
 
   return (
     <div className="space-y-6">

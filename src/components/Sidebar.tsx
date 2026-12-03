@@ -38,6 +38,18 @@ const NAV = [
     ),
   },
   {
+    href: "/projects",
+    label: "Projects",
+    icon: (
+      <path
+        d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    ),
+  },
+  {
     href: "/notes",
     label: "Notes",
     icon: (

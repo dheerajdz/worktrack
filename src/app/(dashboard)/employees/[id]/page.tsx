@@ -11,6 +11,7 @@ import {
   StatusPill,
 } from "@/components/ui";
 import { getEmployeeHistory } from "@/lib/reports";
+import { setCheckinModeAction } from "./actions";
 import {
   formatDateLabel,
   formatDateTime,
@@ -123,6 +124,41 @@ export default async function EmployeePage({
           hint={today?.missingCount ? "Follow up with the employee" : "No missed check-ins"}
         />
       </div>
+
+      <Card
+        title="Check-in schedule"
+        subtitle="How often the bot asks this employee for updates"
+      >
+        <form action={setCheckinModeAction} className="flex flex-wrap items-center gap-3">
+          <input type="hidden" name="employeeId" value={employee.id} />
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="radio"
+              name="mode"
+              value="interval"
+              defaultChecked={employee.checkin_mode !== "halves"}
+              className="accent-blue-600"
+            />
+            Every interval (default cadence)
+          </label>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="radio"
+              name="mode"
+              value="halves"
+              defaultChecked={employee.checkin_mode === "halves"}
+              className="accent-blue-600"
+            />
+            Twice a day — first half &amp; second half
+          </label>
+          <button
+            type="submit"
+            className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+          >
+            Save
+          </button>
+        </form>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card

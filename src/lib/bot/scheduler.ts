@@ -15,9 +15,23 @@ import {
   addMinutes,
   formatTime,
   isWithinWorkingHours,
+  nextHalfCheckin,
   nextWorkingStart,
 } from "../time";
+import type { AppSettings, Employee } from "../types";
 import { buildCheckinPrompt } from "./messages";
+
+/** Next check-in moment for this employee based on their check-in mode. */
+function nextCheckinAt(
+  employee: Employee | null,
+  now: Date,
+  settings: AppSettings,
+): string {
+  if (employee?.checkin_mode === "halves") {
+    return nextHalfCheckin(now, settings.workStart, settings.workEnd).toISOString();
+  }
+  return addMinutes(now, settings.reminderIntervalMinutes).toISOString();
+}
 
 export interface TickDeps {
   tg: TelegramSender;
@@ -86,11 +100,10 @@ export async function runSchedulerTick(deps: TickDeps): Promise<TickResult> {
     // Give an employee a fresh window after a missed check-in so they are not
     // immediately asked again.
     for (const sessionId of touched) {
+      const session = sessionById.get(sessionId);
+      const employee = session ? await getEmployee(session.employee_id) : null;
       await updateSession(sessionId, {
-        next_checkin_at: addMinutes(
-          now,
-          settings.reminderIntervalMinutes,
-        ).toISOString(),
+        next_checkin_at: nextCheckinAt(employee, now, settings),
       });
     }
 
@@ -100,12 +113,11 @@ export async function runSchedulerTick(deps: TickDeps): Promise<TickResult> {
       if (!session.next_checkin_at) continue;
       if (new Date(session.next_checkin_at).getTime() > now.getTime()) continue;
 
+      const employee = await getEmployee(session.employee_id);
+
       const advance = async () => {
         await updateSession(session.id, {
-          next_checkin_at: addMinutes(
-            now,
-            settings.reminderIntervalMinutes,
-          ).toISOString(),
+          next_checkin_at: nextCheckinAt(employee, now, settings),
         });
         result.advanced += 1;
       };
@@ -139,7 +151,6 @@ export async function runSchedulerTick(deps: TickDeps): Promise<TickResult> {
         continue;
       }
 
-      const employee = await getEmployee(session.employee_id);
       if (!employee) {
         await advance();
         continue;

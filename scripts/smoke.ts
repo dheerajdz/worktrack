@@ -29,7 +29,9 @@ import { buildDailyUpdate } from "../src/lib/update-builder";
 import { db } from "../src/lib/db/executor";
 import {
   createNote,
+  createProject,
   createReminderIfAbsent,
+  createTask,
   deleteNote,
   getEmployeeByTelegramId,
   getNote,
@@ -41,6 +43,8 @@ import {
   getTasksForSession,
   getUpdatesForSession,
   listNotes,
+  listProjects,
+  setEmployeeCheckinMode,
   updateNote,
   updateSession,
 } from "../src/lib/db/queries";
@@ -51,6 +55,7 @@ import {
   dateKeyOf,
   isWithinWorkingHours,
   monthKeyOf,
+  nextHalfCheckin,
 } from "../src/lib/time";
 
 interface SentMessage {
@@ -317,6 +322,83 @@ async function main() {
     `message=${missing?.message}`,
   );
 
+  section("Projects, PR links and halves mode");
+  const project = await createProject("GCX");
+  check(
+    "project created and listed",
+    (await listProjects(true)).some((entry) => entry.id === project.id),
+  );
+
+  await sendText("/project");
+  const picker = lastMessage();
+  check(
+    "project picker offers the project",
+    (picker?.keyboard ?? [])
+      .flat()
+      .some((button) => button.callback_data === `proj:${project.id}`),
+  );
+
+  await pressButton(`proj:${project.id}`);
+  const withProject = await getOpenSession(employee!.id);
+  check("session tagged with project", withProject?.current_project_id === project.id);
+
+  const tagged = await createTask({
+    employeeId: employee!.id,
+    sessionId: withProject!.id,
+    title: "Tagged follow-up task",
+    projectId: project.id,
+  });
+  check("new task inherits the project", (await getTask(tagged.id))?.project_id === project.id);
+
+  await sendText("/pr https://github.com/XDCIndia/xOneGo/pull/123");
+  check(
+    "bot confirms PR link",
+    (lastMessage()?.text ?? "").includes("PR linked"),
+  );
+  const prSession = await getSession(withProject!.id);
+  const prTask = prSession?.current_task_id
+    ? await getTask(prSession.current_task_id)
+    : null;
+  check(
+    "PR url stored on current task",
+    prTask?.pr_url === "https://github.com/XDCIndia/xOneGo/pull/123",
+  );
+
+  await sendText("/pr not-a-link");
+  check(
+    "invalid PR input shows usage",
+    (lastMessage()?.text ?? "").includes("/pr https://github.com"),
+  );
+
+  // Halves mode: two check-ins per day at 25% and 75% of working hours.
+  const settingsNow = await getSettings();
+  const morning = new Date("2026-11-30T04:00:00.000Z"); // 09:30 IST
+  check(
+    "halves mode picks the first-half slot",
+    nextHalfCheckin(morning, "09:00", "18:00").toISOString() ===
+      "2026-11-30T05:45:00.000Z", // 11:15 IST
+  );
+  const evening = new Date("2026-11-30T12:00:00.000Z"); // 17:30 IST
+  check(
+    "halves mode rolls to tomorrow after both slots",
+    nextHalfCheckin(evening, "09:00", "18:00").toISOString() ===
+      "2026-12-01T05:45:00.000Z",
+  );
+
+  await setEmployeeCheckinMode(employee!.id, "halves");
+  await updateSession(withProject!.id, {
+    next_checkin_at: new Date(clock.getTime() - 60_000).toISOString(),
+  });
+  const halvesTick = await runSchedulerTick({ tg, now: () => clock });
+  check("halves mode still sends due check-ins", halvesTick.sent === 1);
+  const afterHalves = await getSession(withProject!.id);
+  check(
+    "next check-in lands on a half slot",
+    afterHalves?.next_checkin_at ===
+      nextHalfCheckin(clock, settingsNow.workStart, settingsNow.workEnd).toISOString(),
+  );
+  await setEmployeeCheckinMode(employee!.id, "interval");
+
   section("End of day");
   await sendText("/end");
   const ended = await getSession(session!.id);
@@ -408,7 +490,12 @@ async function main() {
 
   section("Daily update builder");
   const dayReport = await getDailyReport(dateKeyOf(clock));
-  const built = buildDailyUpdate(dayReport, await listNotes(), dateKeyOf(clock));
+  const built = buildDailyUpdate(
+    dayReport,
+    await listNotes(),
+    await listProjects(),
+    dateKeyOf(clock),
+  );
   check("update has a date header", built.startsWith("Daily Update — "));
   check("update lists the team line", built.includes("TEAM"));
   check("update names the employee", built.includes("TEST EMPLOYEE"));
@@ -416,10 +503,16 @@ async function main() {
     "update includes the completed task",
     built.includes("Building the payments API"),
   );
+  check("update groups by project", built.includes("[GCX]"));
+  check(
+    "update includes the PR link",
+    built.includes("PR: https://github.com/XDCIndia/xOneGo/pull/123"),
+  );
   check("update includes time line", built.includes("Time: "));
   check("update skips empty sections", !built.includes("Blockers\n\n"));
   const emptyDay = buildDailyUpdate(
     await getDailyReport("1999-01-01"),
+    [],
     [],
     "1999-01-01",
   );
