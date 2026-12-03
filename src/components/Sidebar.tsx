@@ -26,6 +26,18 @@ const NAV = [
     ),
   },
   {
+    href: "/update",
+    label: "Daily Update",
+    icon: (
+      <path
+        d="M8 5h8M8 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2M9 12l2 2 4-4"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    ),
+  },
+  {
     href: "/notes",
     label: "Notes",
     icon: (

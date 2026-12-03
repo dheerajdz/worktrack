@@ -25,6 +25,7 @@ import { handleTelegramUpdate } from "../src/lib/bot/handler";
 import { runSchedulerTick } from "../src/lib/bot/scheduler";
 import { buildDailyWorkbook, buildMonthlyWorkbook } from "../src/lib/excel";
 import { getDailyReport, getMonthlyReport } from "../src/lib/reports";
+import { buildDailyUpdate } from "../src/lib/update-builder";
 import { db } from "../src/lib/db/executor";
 import {
   createNote,
@@ -404,6 +405,28 @@ async function main() {
   );
   await deleteNote(dashNote.id);
   check("note deleted", (await getNote(dashNote.id)) === null);
+
+  section("Daily update builder");
+  const dayReport = await getDailyReport(dateKeyOf(clock));
+  const built = buildDailyUpdate(dayReport, await listNotes(), dateKeyOf(clock));
+  check("update has a date header", built.startsWith("Daily Update — "));
+  check("update lists the team line", built.includes("TEAM"));
+  check("update names the employee", built.includes("TEST EMPLOYEE"));
+  check(
+    "update includes the completed task",
+    built.includes("Building the payments API"),
+  );
+  check("update includes time line", built.includes("Time: "));
+  check("update skips empty sections", !built.includes("Blockers\n\n"));
+  const emptyDay = buildDailyUpdate(
+    await getDailyReport("1999-01-01"),
+    [],
+    "1999-01-01",
+  );
+  check(
+    "empty day stays minimal",
+    !emptyDay.includes("TEST EMPLOYEE") && emptyDay.includes("TEAM"),
+  );
 
   section("Admin session security");
   process.env.ADMIN_EMAIL = "admin@example.com";
