@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { getAdminSession } from "@/lib/auth";
 import {
   Badge,
   Card,
@@ -56,6 +57,9 @@ export default async function EmployeePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const admin = await getAdminSession();
+  if (!admin) redirect("/login");
+
   const history = await getEmployeeHistory(id);
   if (!history) notFound();
 

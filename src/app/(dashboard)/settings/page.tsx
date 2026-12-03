@@ -1,4 +1,6 @@
+import { redirect } from "next/navigation";
 import { updateSettingsAction } from "./actions";
+import { getAdminSession } from "@/lib/auth";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { aiConfigured } from "@/lib/ai";
 import { databaseLabel } from "@/lib/db/executor";
@@ -19,6 +21,9 @@ export default async function SettingsPage({
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
   const params = await searchParams;
+  const admin = await getAdminSession();
+  if (!admin) redirect("/login");
+
   const [settings, dbLabel] = await Promise.all([getSettings(), databaseLabel()]);
   const telegramReady = Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim());
   const adminReady = Boolean(

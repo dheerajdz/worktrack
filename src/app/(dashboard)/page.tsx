@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import AutoRefresh from "@/components/AutoRefresh";
+import { getAdminSession } from "@/lib/auth";
 import {
   Badge,
   Card,
@@ -46,6 +48,9 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 export default async function DashboardPage() {
+  const admin = await getAdminSession();
+  if (!admin) redirect("/login");
+
   const now = new Date();
   const dateKey = todayKey();
   const [report, settings] = await Promise.all([getDailyReport(dateKey, now), getSettings()]);

@@ -1,4 +1,6 @@
+import { redirect } from "next/navigation";
 import { Badge, Card, PageHeader } from "@/components/ui";
+import { getAdminSession } from "@/lib/auth";
 import { listEmployees } from "@/lib/db/queries";
 import { listNotes } from "@/lib/db/queries";
 import { formatDateTime } from "@/lib/time";
@@ -17,6 +19,9 @@ export default async function NotesPage({
   searchParams: Promise<{ saved?: string; deleted?: string; error?: string }>;
 }) {
   const params = await searchParams;
+  const admin = await getAdminSession();
+  if (!admin) redirect("/login");
+
   const [notes, employees] = await Promise.all([listNotes(), listEmployees()]);
 
   return (

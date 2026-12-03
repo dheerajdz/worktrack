@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AutoSubmitForm } from "@/components/auto-submit-form";
+import { getAdminSession } from "@/lib/auth";
 import { Card, EmptyState, PageHeader, StatCard } from "@/components/ui";
 import { getDailyReport, getMonthlyReport } from "@/lib/reports";
 import {
@@ -23,6 +25,9 @@ export default async function ReportsPage({
   searchParams: Promise<{ date?: string; month?: string }>;
 }) {
   const params = await searchParams;
+  const admin = await getAdminSession();
+  if (!admin) redirect("/login");
+
   const date = params.date && DATE_RE.test(params.date) ? params.date : todayKey();
   const month =
     params.month && MONTH_RE.test(params.month) ? params.month : monthKeyOf(date);
